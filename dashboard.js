@@ -1,34 +1,27 @@
 import { scanStatistics } from "./lib/scan-statistics.js";
 import { validateTestCases, updateReferenceRationale } from "./lib/test-cases.js";
-import { dashboardMetrics, METRIC_EXCLUSIONS } from "./lib/dashboard-metrics.js";
-import { defaultResearchContract, validateResearchContract, sealResearchContract, heldOutAccessTime, buildResearchExport } from "./lib/research-protocol.js";
-const ids = ["summary", "metricsNote", "scanSummary", "records", "exportJson", "exportCsv", "clear", "caseForm", "testId", "testUrl", "testLabel", "testRationale", "testGroup", "testSplit", "testOverlap", "testRefreshReference", "caseStatus", "testCases", "newCase", "researchForm", "researchFields", "researchAnnotator", "researchRubric", "researchTie", "researchMinGroups", "researchMinClass", "researchPairs", "researchPrecision", "researchConformance", "researchLeakage", "researchTaxonomy", "researchEvidence", "saveResearch", "sealResearch", "reviseResearch", "researchStatus", "researchReadiness"];
+import { dashboardMetrics } from "./lib/dashboard-metrics.js";
+import { defaultResearchContract, validateResearchContract, heldOutAccessTime, buildResearchExport } from "./lib/research-protocol.js";
+const ids = ["summary", "metricsNote", "scanSummary", "records", "exportJson", "exportCsv", "clear", "caseForm", "testId", "testUrl", "testLabel", "testRationale", "testGroup", "testSplit", "testOverlap", "testRefreshReference", "caseStatus", "testCases", "newCase", "researchForm", "researchAnnotator", "researchRubric", "researchTie", "saveResearch", "researchStatus", "researchReadiness"];
 const el = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
+const metricsSplit = document.getElementById("metricsSplit");
 let logs = [];
 let extractionFailures = [];
 let testCases = [];
 let analysisContract = defaultResearchContract();
 let researchExport = null;
 
-const researchInputs = { annotatorId:"researchAnnotator", annotationProtocolVersion:"researchRubric", validationTieBreak:"researchTie", lowerOverlapMinGroups:"researchMinGroups", lowerOverlapClassMinGroups:"researchMinClass", unresolvedCrossSplitPairs:"researchPairs", precisionJustified:"researchPrecision", conformancePassed:"researchConformance", leakageAuditPassed:"researchLeakage", overlapTaxonomySealed:"researchTaxonomy", evidenceNotes:"researchEvidence" };
+const researchInputs = {
+  annotatorId: "researchAnnotator",
+  annotationProtocolVersion: "researchRubric",
+  validationTieBreak: "researchTie"
+};
+
 function renderResearchForm() {
-  for(const [key,id] of Object.entries(researchInputs)) {
-    if(el[id].type === "checkbox")el[id].checked=analysisContract[key]===true;
-    else el[id].value=analysisContract[key]??"";
-  }
-  el.researchFields.disabled=analysisContract.sealedBeforeHeldOut;
-  el.saveResearch.disabled=analysisContract.sealedBeforeHeldOut;
-  el.sealResearch.disabled=analysisContract.sealedBeforeHeldOut;
-  el.reviseResearch.disabled=!analysisContract.sealedBeforeHeldOut;
-  el.researchStatus.textContent=analysisContract.sealedBeforeHeldOut?`Sealed at ${analysisContract.sealedAt}. Export the JSON to retain this protocol snapshot.`:"Unsealed draft. Complete real evidence before sealing; old test access cannot be reset by clearing history.";
-}
-function readResearchForm() {
-  const draft=defaultResearchContract();
-  for(const [key,id] of Object.entries(researchInputs)) {
-    draft[key]=el[id].type==="checkbox"?el[id].checked:el[id].type==="number"?(el[id].value===""?null:Number(el[id].value)):el[id].value.trim()||null;
-  }
-  draft.evidenceNotes=el.researchEvidence.value.trim();
-  return validateResearchContract(draft);
+  for (const [key, id] of Object.entries(researchInputs)) el[id].value = analysisContract[key] ?? "";
+  el.researchStatus.textContent = analysisContract.sealedBeforeHeldOut
+    ? "Changing these settings will turn the sealed protocol into a draft."
+    : "";
 }
 
 function scoreCell(result, primary = false) {
@@ -40,8 +33,6 @@ function scoreCell(result, primary = false) {
 const tableStates = new Map();
 function render() {
   el.testCases.innerHTML=testCases.length?`<table><thead><tr><th>Case ID</th><th>Page</th><th>Your answer</th><th>Reason</th><th>Group ID</th><th>Split</th><th>Overlap</th><th>Reference protocol</th><th>Actions</th></tr></thead><tbody>${testCases.map(item=>`<tr><td>${escapeHtml(item.scenarioId)}</td><td>${escapeHtml(item.url)}</td><td>${escapeHtml(item.groundTruth||"Not labelled")}</td><td>${escapeHtml(item.rationale||"Not recorded")}</td><td>${escapeHtml(item.groupId||"—")}</td><td>${escapeHtml(item.split||"Not assigned")}</td><td>${escapeHtml(item.overlapCategory||"Not assigned")}</td><td>${escapeHtml(item.annotatorId||"Missing annotator")} / ${escapeHtml(item.annotationProtocolVersion||"Missing rubric")}</td><td><button type="button" data-edit-case="${escapeHtml(item.scenarioId)}">Edit</button> <button type="button" class="danger" data-delete-case="${escapeHtml(item.scenarioId)}">Delete</button></td></tr>`).join("")}</tbody></table>`:"<p>No test pages registered.</p>";
-  const readiness=researchExport?.researchReadiness;
-  el.researchReadiness.textContent=readiness?`RQ1 export: ${readiness.status}. ${readiness.protocolIssues.join(" ")} ${Object.keys(readiness.caseIssues).length} cases have missing or incompatible reference metadata. ${Object.entries(readiness.caseIssues).slice(0,5).map(([id,fields])=>`${id}: ${fields.join(", ")}`).join("; ")}`:"No research export prepared.";
   const stats = scanStatistics(logs, extractionFailures);
   const duration = value => value === null ? "—" : `${value.toFixed(1)} ms`;
   el.scanSummary.innerHTML = `<div class="performance-grid">
@@ -49,14 +40,7 @@ function render() {
     <article><span>Typical successful scan</span><strong>${duration(stats.timing.success.median_ms)}</strong><small>p95 ${duration(stats.timing.success.p95_ms)}</small></article>
     <article><span>Page cases</span><strong>${stats.independent_scenarios}</strong><small>${stats.scan_attempts} measured scans · ${stats.repeated_attempts} repeats</small></article>
     </div><details class="help"><summary>Timing & counting details</summary><p>${stats.independent_scenarios} distinct page cases. Failed scans: typical ${duration(stats.timing.failure.median_ms)}, p95 ${duration(stats.timing.failure.p95_ms)}. ${stats.successful_attempts} successful attempts; ${stats.failed_attempts} failed attempts.</p><p>Each case's first measured scan determines success; retries do not replace failures. Timing uses one median per case. Forced tests and marked warm-ups are excluded. ${stats.excluded.unidentified} records have no case ID and are excluded. Figures cover retained history; different URLs may still contain duplicate adverts.</p></details>`;
-  const definitions = [["textOnly","Text-only"],["metadataOnly","Metadata-only"],["multiSignal","Multi-signal"]];
-  const metrics = dashboardMetrics(logs, extractionFailures);
-  el.summary.innerHTML = definitions.map(([key,label]) => {
-    const metric = metrics.models[key];
-    return `<article class="card"><span>${label}</span><span class="metric-definition">Human-reference agreement (descriptive)</span><strong>${metric.agreement === null ? "—" : `${(metric.agreement*100).toFixed(1)}%`}</strong><small>${metric.count} included cases · ${metrics.excluded_cases} excluded cases</small></article>`;
-  }).join("");
-  const reasons = Object.entries(metrics.excluded).map(([key,count]) => `${METRIC_EXCLUSIONS[key]}: ${count}`).join("; ");
-  el.metricsNote.textContent = `All three methods use the same eligible cases and each case's first retained measured attempt. ${metrics.skipped.repeats} repeat records are not counted again. Skipped records: ${metrics.skipped.forced} forced/synthetic, ${metrics.skipped.warmup} warm-ups, ${metrics.skipped.unidentified} without a case ID, and ${metrics.skipped.invalid_time} without a valid timestamp. ${reasons ? "Exclusions: "+reasons+". " : ""}This is not a formal RQ1 verdict or a measure of real-world fraud detection accuracy.`;
+  renderMetrics();
   el.records.innerHTML = [...logs].map((record) => {
     const counts = record.page.signalCounts;
     const signalSummary = counts
@@ -72,6 +56,21 @@ function render() {
   enhanceTable(el.testCases.querySelector("table"), "cases", 0);
   enhanceTable(el.records.closest("table"), "history", 1);
 }
+
+function renderMetrics() {
+  const split = metricsSplit.value;
+  const assignedSplits = new Map(testCases.map(item => [item.scenarioId, item.split]));
+  const inSplit = record => (record.split || assignedSplits.get(record.scenarioId)) === split;
+  const metrics = dashboardMetrics(logs.filter(inSplit), extractionFailures.filter(inSplit));
+  const definitions = [["textOnly","Text-only"],["metadataOnly","Metadata-only"],["multiSignal","Multi-signal"]];
+  el.summary.innerHTML = definitions.map(([key,label]) => {
+    const metric = metrics.models[key];
+    return `<article class="card"><span>${label}</span><span class="metric-definition">Matched human reference</span><strong>${metric.matchRate === null ? "—" : `${(metric.matchRate*100).toFixed(1)}%`}</strong><small>${metric.matches} matched / ${metrics.cases} total · ${metric.unavailable} unavailable</small></article>`;
+  }).join("");
+  el.metricsNote.textContent = `Each percentage divides confirmed matches by the ${metrics.cases} distinct measured cases in the selected split. Older scoring versions and labels recorded after prediction can contribute matches. Scan failures and cases without a usable label or prediction count toward the total and appear as unavailable. The dashboard uses the earliest retained attempt per case, preferring the active configuration over older versions. Skipped records include ${metrics.skipped.repeats} repeats, ${metrics.skipped.forced} forced or synthetic scans, ${metrics.skipped.warmup} warm-ups, ${metrics.skipped.unidentified} without a case ID, and ${metrics.skipped.invalid_time} without a valid timestamp.`;
+}
+
+metricsSplit.addEventListener("change", renderMetrics);
 
 function enhanceTable(table, key, caseColumn) {
   if (!table) { document.getElementById(`${key}TableControls`)?.remove(); return; }
@@ -161,36 +160,54 @@ async function load() {
   extractionFailures=researchExport?.extractionFailures??stored.extractionFailures??[];
   analysisContract=researchExport?.analysisContract??{...defaultResearchContract(),...stored.analysisContract};
   el.exportJson.disabled=el.exportCsv.disabled=!!pairingError;
-  render();scheduleNavigationUpdate();
+  metricsSplit.disabled=!!pairingError;
+  render();
+  renderResearchDiagnostics(pairingError);
   if(pairingError){
-    el.researchReadiness.textContent=`Research export unavailable: ${pairingError.message}`;
     el.summary.innerHTML="";
-    el.metricsNote.textContent="Reference agreement is unavailable until the research data can be paired.";
+    el.metricsNote.textContent="Case comparisons are unavailable until the scan data can be loaded.";
   }
   return pairingError;
 }
-el.researchForm.addEventListener("submit",async event=>{
+
+function renderResearchDiagnostics(error) {
+  const panel = document.getElementById("researchDiagnostics");
+  const summary = document.getElementById("researchDiagnosticSummary");
+  const readiness = researchExport?.researchReadiness;
+  panel.hidden = !error && readiness?.status !== "incomplete";
+  if (error) {
+    summary.textContent = "RQ1 export unavailable";
+    el.researchReadiness.textContent = error.message;
+  } else if (!panel.hidden) {
+    const cases = Object.entries(readiness.caseIssues);
+    const count = cases.length ? ` · ${cases.length} ${cases.length === 1 ? "case needs" : "cases need"} review` : "";
+    summary.textContent = `RQ1 checks incomplete${count}`;
+    const examples = cases.slice(0, 5).map(([id, fields]) => `${id}: ${fields.join(", ")}`);
+    el.researchReadiness.textContent = [...readiness.protocolIssues, ...examples].join("\n");
+  }
+}
+el.researchForm.addEventListener("submit", async event => {
   event.preventDefault();
   try {
-    if(analysisContract.sealedBeforeHeldOut)throw new Error("Revise the sealed protocol as an unsealed draft first.");
-    const draft={...readResearchForm(),savedAt:new Date().toISOString()};
-    await chrome.storage.local.set({analysisContract:draft});await load();renderResearchForm();
-  }catch(error){el.researchStatus.textContent=error.message;}
-});
-el.sealResearch.addEventListener("click",async()=>{
-  try {
-    if(!el.researchForm.reportValidity())return;
-    const stored=await chrome.storage.local.get(["testCases","scanLogs","extractionFailures","rq1HeldOutAccessAt"]);
-    const access=heldOutAccessTime(stored.testCases||[],[...(stored.scanLogs||[]),...(stored.extractionFailures||[])],stored.rq1HeldOutAccessAt);
-    const sealed=await sealResearchContract(readResearchForm(),access);
-    await chrome.storage.local.set({analysisContract:sealed,...(access?{rq1HeldOutAccessAt:access}:{})});await load();renderResearchForm();
-  }catch(error){el.researchStatus.textContent=error.message;}
-});
-el.reviseResearch.addEventListener("click",async()=>{
-  try {
-    const {sealedAt,sealDigest,...draft}=analysisContract;
-    await chrome.storage.local.set({analysisContract:{...draft,sealedBeforeHeldOut:false,savedAt:new Date().toISOString()}});await load();renderResearchForm();
-  }catch(error){el.researchStatus.textContent=error.message;}
+    const { analysisContract: storedContract } = await chrome.storage.local.get("analysisContract");
+    const contract = { ...defaultResearchContract(), ...storedContract };
+    const settings = Object.fromEntries(Object.entries(researchInputs).map(([key, id]) => [key, el[id].value.trim() || null]));
+    const changed = Object.keys(settings).some(key => settings[key] !== contract[key]);
+    if (changed) {
+      const { sealedAt, sealDigest, ...draft } = contract;
+      const next = validateResearchContract({
+        ...draft, ...settings, sealedBeforeHeldOut: false, savedAt: new Date().toISOString()
+      });
+      await chrome.storage.local.set({ analysisContract: next });
+      await load();
+      renderResearchForm();
+    }
+    el.researchStatus.textContent = changed && contract.sealedBeforeHeldOut
+      ? "Settings saved. The protocol is now a draft."
+      : "Settings saved.";
+  } catch (error) {
+    el.researchStatus.textContent = error.message;
+  }
 });
 el.caseForm.addEventListener("submit",async event=>{
   event.preventDefault();
@@ -203,7 +220,7 @@ el.caseForm.addEventListener("submit",async event=>{
     const newReference=!!item.groundTruth && (!existing || existing.groundTruth!==item.groundTruth || el.testRefreshReference.checked);
     if(newReference){
       const saved=await chrome.storage.local.get(["analysisContract"]);const protocol={...defaultResearchContract(),...saved.analysisContract};
-      if(!protocol.annotatorId||!protocol.annotationProtocolVersion)throw new Error("Save the annotator ID and annotation protocol version in the research protocol before recording an answer.");
+      if(!protocol.annotatorId||!protocol.annotationProtocolVersion)throw new Error("Save the annotator ID and annotation protocol version in Evaluation settings before recording an answer.");
       item.labelledAt=new Date().toISOString();item.annotatorId=protocol.annotatorId;item.annotationProtocolVersion=protocol.annotationProtocolVersion;
     }else if(!item.groundTruth){item.labelledAt=null;item.annotatorId=null;item.annotationProtocolVersion=null;}
     const next=[...testCases.filter(c=>c.scenarioId!==scenarioId),item];validateTestCases(next);
@@ -266,41 +283,43 @@ chrome.storage.onChanged?.addListener((changes,area)=>{
   if(area==="local"&&["scanLogs","extractionFailures","testCases","analysisContract","rq1HeldOutAccessAt"].some(key=>key in changes))safeLoad();
 });
 
-// Deep links open the relevant workspace without exposing every form at once.
-function setActiveNavigation(id) {
-  document.querySelectorAll("nav a").forEach(link=>{
-    const active=link.hash===`#${id}`;
-    link.classList.toggle("active",active);
-    if(active)link.setAttribute("aria-current","location");
+const pageTitles = new Map([
+  ["overview", "Research dashboard"],
+  ["cases", "Test pages"],
+  ["history", "Scan history"]
+]);
+
+function showDashboardPage({ focus = false } = {}) {
+  const requested = new URLSearchParams(location.search).get("page") ?? location.hash.slice(1);
+  const page = requested === "protocol" ? "cases" : pageTitles.has(requested) ? requested : "overview";
+  for (const id of pageTitles.keys()) {
+    const section = document.getElementById(id);
+    section.hidden = id !== page;
+    if (id === page && section.matches("details")) section.open = true;
+  }
+  document.querySelectorAll("[data-overview]").forEach(item => { item.hidden = page !== "overview"; });
+  document.querySelectorAll("nav [data-page-link]").forEach(link => {
+    const active = link.dataset.pageLink === page;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
+  const title = document.getElementById("dashboardTitle");
+  title.textContent = pageTitles.get(page);
+  document.title = `${title.textContent} | CareerGuard Lite`;
+  if (focus) {
+    title.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 }
-function updateNavigationFromScroll() {
-  const sections=[...document.querySelectorAll("nav a")].map(link=>document.getElementById(link.hash.slice(1))).filter(Boolean);
-  const boundary=(document.querySelector("nav")?.getBoundingClientRect().bottom||0)+48;
-  let current=sections[0];
-  for(const section of sections)if(section.getBoundingClientRect().top<=boundary)current=section;
-  if(window.scrollY>0 && Math.ceil(window.scrollY+window.innerHeight)>=document.documentElement.scrollHeight-2)current=sections.at(-1);
-  if(current)setActiveNavigation(current.id);
-}
-let navigationFrame=null;
-function scheduleNavigationUpdate() {
-  if(navigationFrame!==null)return;
-  navigationFrame=requestAnimationFrame(()=>{navigationFrame=null;updateNavigationFromScroll();});
-}
-window.addEventListener("scroll",scheduleNavigationUpdate,{passive:true});
-window.addEventListener("resize",scheduleNavigationUpdate);
-document.querySelectorAll("details.disclosure").forEach(section=>section.addEventListener("toggle",scheduleNavigationUpdate));
-function revealSection() {
-  const id = location.hash.slice(1);
-  const section = document.getElementById(id);
-  if (section?.matches("details.disclosure")) section.open = true;
-  setActiveNavigation(id||"overview");
-}
-window.addEventListener("hashchange", revealSection);
-document.querySelectorAll('a[href^="#"]').forEach(link => link.addEventListener("click", () => {
-  const section = document.getElementById(link.hash.slice(1));
-  if (section?.matches("details.disclosure")) section.open = true;
-}));
-revealSection();
-scheduleNavigationUpdate();
+
+document.querySelectorAll("[data-page-link]").forEach(link => {
+  link.addEventListener("click", event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (link.href !== location.href) history.pushState(null, "", link.href);
+    showDashboardPage({ focus: true });
+  });
+});
+window.addEventListener("popstate", () => showDashboardPage());
+showDashboardPage();

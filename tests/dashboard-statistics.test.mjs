@@ -33,11 +33,8 @@ try {
     return true;
   });
   assert.ok(patternsValid, "All HTML patterns compile in v mode and enforce ID rules");
-  assert.equal(await page.locator("#protocol").getAttribute("open"), null);
-  assert.equal(await page.locator("#cases").getAttribute("open"), null);
-  await page.locator('nav a[href="#cases"]').click();
-  assert.equal(await page.locator("#cases").getAttribute("open"), "");
-  await page.locator("#cases > summary").click();
+  assert.equal(await page.locator('nav [data-page-link="protocol"]').count(), 0);
+  assert.equal(await page.locator("#cases").isVisible(), false);
   for (const width of [375, 768, 1440]) {
     await page.setViewportSize({width, height:1000});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `No page overflow at ${width}px`);
@@ -48,16 +45,29 @@ try {
   assert.ok(text.includes("100.0 ms")&&text.includes("800.0 ms"));
   assert.equal(await page.locator("#connection").count(), 0);
   assert.equal(await page.locator("#saveSettings").count(), 0);
-  assert.ok((await page.locator("#summary").innerText()).includes("Human-reference agreement (descriptive)"));
+  assert.equal(await page.locator("#metricsSplit").inputValue(), "test");
+  assert.ok((await page.locator("#summary").innerText()).includes("0 matched / 0 total"));
+  await page.evaluate(() => {
+    stored.scanLogs[0].split = "development";
+    stored.extractionFailures[0].split = "validation";
+    storageChanged({scanLogs: {}, extractionFailures: {}}, "local");
+  });
+  await page.selectOption("#metricsSplit", "development");
+  await page.waitForFunction(() => document.getElementById("summary").textContent.includes("0 matched / 1 total"));
+  await page.selectOption("#metricsSplit", "validation");
+  assert.ok((await page.locator("#summary").innerText()).includes("0 matched / 1 total"));
+  await page.selectOption("#metricsSplit", "test");
+  assert.ok((await page.locator("#summary").innerText()).includes("0 matched / 0 total"));
   assert.ok((await page.locator("#records .selected-score").innerText()).includes("5 · Low ✓"));
   page.on("dialog",dialog=>dialog.accept());
+  await page.click('nav [data-page-link="history"]');
   await page.click("#clear");
   await page.waitForFunction(()=>document.getElementById("scanSummary").textContent.includes("0 distinct page cases"));
   assert.deepEqual(await page.evaluate(()=>stored.extractionFailures),[]);
-  await page.locator("#protocol > summary").click();
-  await page.locator("#cases > summary").click();
+  await page.click('nav [data-page-link="cases"]');
   await page.fill("#researchAnnotator","researcher-1");await page.fill("#researchRubric","single-rubric-v1");await page.click("#saveResearch");
   await page.waitForFunction(()=>stored.analysisContract?.annotatorId === "researcher-1");
+  await page.click('nav [data-page-link="cases"]');
   await page.fill("#testId","CG-001");await page.fill("#testUrl","https://example.com/job?jk=1");
   await page.selectOption("#testLabel","low");await page.click("#caseForm button");
   await page.waitForFunction(()=>document.getElementById("caseStatus").textContent.includes("Saved CG-001"));
@@ -66,6 +76,7 @@ try {
     stored.scanLogs=[{id:"scan1",scenarioId:"CG-001",startedAt:new Date().toISOString(),createdAt:new Date().toISOString(),page:{title:"Engineer"},baselines:{textOnly:result,metadataOnly:result,multiSignal:result},groundTruth:null,escalation:{status:"not-required"}}];
   });
   await page.click("#caseForm button");await page.waitForFunction(()=>document.getElementById("records").textContent.includes("CG-001"));
+  await page.click('nav [data-page-link="history"]');
   await page.click("#exportJson");await page.waitForFunction(()=>globalThis.downloaded);
   const exported=await page.evaluate(()=>JSON.parse(downloaded));
   assert.equal(exported.records[0].groundTruth,"low");
@@ -81,6 +92,7 @@ try {
   const csv=await page.evaluate(()=>downloaded);
   assert.ok(csv.split("\n")[0].includes("annotator_id,annotation_protocol_version,reference_labelled_at,reference_before_prediction"));
   assert.ok(csv.includes("researcher-1,single-rubric-v1"));
+  await page.click('nav [data-page-link="cases"]');
   await page.click('[data-edit-case="CG-001"]');
   assert.equal(await page.locator("#testId").getAttribute("readonly"), "");
   assert.equal(await page.locator("#testLabel").evaluate(input=>input===document.activeElement), true);
@@ -118,6 +130,7 @@ try {
     stored.testCases=[{scenarioId:"kept-case",url:"https://example.com/job",groundTruth:null,firstPredictionAt:"2026-11-01T00:00:00Z"}];
     stored.rq1HeldOutAccessAt="2026-11-01T00:00:00Z";
   });
+  await page.click('nav [data-page-link="history"]');
   await page.click("#exportJson");
   await page.waitForSelector('[data-delete-scan="delete-one"]');
   page.removeAllListeners("dialog");page.once("dialog",dialog=>dialog.dismiss());
@@ -134,22 +147,16 @@ try {
   await page.waitForFunction(()=>stored.scanLogs.length===0);
   assert.ok(await page.locator("#records").textContent().then(text=>text.includes("No scans recorded")));
   assert.equal(await page.locator('#historyTableControls [data-page="next"]').isDisabled(),true);
-  await page.evaluate(()=>{
-    document.documentElement.style.scrollBehavior="auto";
-    for(const id of ["protocol","cases","history"]){
-      const section=document.getElementById(id);if(section.tagName==="DETAILS")section.open=true;
-      section.style.minHeight="900px";
-    }
-  });
-  for(const id of ["overview","protocol","cases","history"]){
-    await page.evaluate(id=>{const section=document.getElementById(id);window.scrollTo(0,window.scrollY+section.getBoundingClientRect().top-75);},id);
-    await page.waitForFunction(id=>document.querySelector("nav a.active")?.hash===`#${id}`,id);
-    assert.equal(await page.locator(`nav a[href="#${id}"]`).getAttribute("aria-current"),"location");
-    assert.equal(await page.locator("nav a.active").count(),1);
+  for (const id of ["overview", "cases", "history"]) {
+    const link = page.locator(`nav [data-page-link="${id}"]`);
+    await link.click();
+    assert.equal(await link.getAttribute("aria-current"), "page");
+    assert.equal(await page.locator("main > :visible").count(), 1);
+    assert.equal(await page.locator(`#${id}`).isVisible(), true);
   }
-  await page.evaluate(()=>window.scrollTo(0,0));
-  await page.waitForFunction(()=>document.querySelector("nav a.active")?.hash==="#overview");
-  await page.click('nav a[href="#cases"]');
-  await page.waitForFunction(()=>document.querySelector("nav a.active")?.hash==="#cases" && document.getElementById("cases").open);
-  console.log("dashboard statistics, row deletion, scroll navigation and anchor links passed");
+  await page.goBack();
+  assert.equal(await page.locator("#cases").isVisible(), true);
+  await page.reload();
+  assert.equal(await page.locator("#cases").isVisible(), true);
+  console.log("dashboard statistics, row deletion and page navigation passed");
 }finally{await browser.close();}

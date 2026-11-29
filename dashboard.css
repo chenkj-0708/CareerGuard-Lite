@@ -19,7 +19,7 @@ nav a.active{background:#e8f3ec;color:var(--green);font-weight:650}
 .quiet-link:hover{background:#eaf4ed}
 main{max-width:1400px;margin:0 auto 48px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:26px;margin-bottom:20px;box-shadow:0 2px 5px #183a2703}
-.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .card{padding:22px 24px;background:#fff;border:1px solid var(--line);border-radius:12px;position:relative;min-width:0}
 .card:nth-child(3){border-color:#a7cdb6;background:#f0f8f3}
 .card:nth-child(3):before{content:'PRIMARY METHOD';display:block;color:var(--green);font-size:9px;letter-spacing:1.3px;font-weight:700;margin-bottom:9px}
@@ -29,6 +29,8 @@ main{max-width:1400px;margin:0 auto 48px}
 .card:last-child strong{font-size:25px;letter-spacing:-.7px;margin-top:24px}
 .card .metric-definition{font-size:11px;margin:4px 0;color:var(--muted);font-weight:400}
 .overview-note{font-size:12px;color:var(--muted);margin:14px 0 0}
+.metrics-filter{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:13px;font-weight:600}
+.metrics-filter select{min-height:36px;padding:6px 10px}
 h2{font-size:18px;font-weight:650;margin:0 0 14px;letter-spacing:-.35px}
 .section-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .section-head p{font-size:12px;color:var(--muted);margin:0}
@@ -86,6 +88,7 @@ input[type=checkbox]{width:16px!important;height:16px;min-height:0;accent-color:
 .research-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
 #researchStatus,#researchReadiness,#caseStatus,#healthStatus,#historyStatus{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 #researchReadiness:empty,#caseStatus:empty,#historyStatus:empty{display:none}
+#researchReadiness{white-space:pre-line}
 .settings{display:flex;gap:16px;align-items:end}
 .settings label{flex:1}
 #healthStatus{flex:1}
@@ -101,6 +104,7 @@ tbody tr:hover{background:#f0f6f2}
 td{max-width:280px;min-width:85px;overflow-wrap:anywhere}
 #testCases td:nth-child(2){min-width:170px;max-width:220px}
 #testCases td:nth-child(4){min-width:240px;max-width:340px;line-height:1.75}
+#testCases td:nth-child(6){min-width:105px;white-space:nowrap}
 #testCases td:last-child{min-width:135px;white-space:nowrap}
 #testCases td:last-child button{padding:6px 10px;font-size:11px}
 #records td:nth-child(3){min-width:175px}
@@ -125,6 +129,9 @@ footer{max-width:1400px;margin:0 auto 30px;padding-top:20px;border-top:1px solid
 @media(max-width:540px){main,.page-title,footer{margin-left:16px;margin-right:16px}header{padding:0 16px;height:64px}.header-note{display:none}nav{padding:8px 12px}nav a{padding:8px 10px}.page-title{margin-top:26px}.page-title h1{font-size:27px}.page-title .quiet-link{display:none}.cards{gap:10px}.card{padding:17px}.card strong{font-size:30px}.card:last-child strong{font-size:22px}.card:nth-child(3):before{position:static;font-size:8px}.panel{padding:18px}.disclosure{padding:0}.disclosure>summary,.disclosure-body{padding:18px}#caseForm,.research-grid,.research-checks{grid-template-columns:1fr}#caseForm .field-url,#caseForm .field-rationale{grid-column:1/-1}.performance-grid{gap:16px;grid-template-columns:1fr}.performance-grid article{border-right:0;border-bottom:1px solid var(--line);padding-bottom:16px}.table-controls .page-status{margin-left:0;flex-basis:100%;order:2}.table-controls button{margin-left:0}.settings{align-items:stretch;flex-direction:column}footer{gap:14px;flex-wrap:wrap}}
 /* Clear boundaries for research forms and dense tables. */
 :root{--line:#bdcec2}
+@media (max-width:900px){.cards .card:nth-child(3){grid-column:1/-1}}
+@media (max-width:540px){.cards{grid-template-columns:minmax(0,1fr)}}
+
 .panel,.card{border-color:#b8cbbf}
 .disclosure[open]>summary{border-bottom-color:#b8cbbf;background:#f3f7f4}
 input,select,textarea{border-color:#a9beb0}

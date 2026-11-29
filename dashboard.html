@@ -6,42 +6,37 @@
   <link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
-  <header><a class="brand" href="#overview"><span class="brand-mark">CG</span> CareerGuard <span>Lite</span></a><span class="header-note">RESEARCH WORKSPACE</span></header>
-  <nav aria-label="Dashboard sections"><a href="#overview">Overview</a><a href="#protocol">Research protocol</a><a href="#cases">Test pages</a><a href="#history">Scan history</a></nav>
-  <div class="page-title" id="overview"><div><span class="eyebrow">EVALUATION WORKSPACE</span><h1>Research dashboard</h1><p>Register pages, record your judgement, and review scan results.</p></div><a class="quiet-link" href="#history">View scan history ↗</a></div>
+  <header><a class="brand" href="dashboard.html" data-page-link="overview"><span class="brand-mark">CG</span> CareerGuard <span>Lite</span></a><span class="header-note">RESEARCH WORKSPACE</span></header>
+  <nav aria-label="Dashboard pages"><a href="dashboard.html" data-page-link="overview">Overview</a><a href="?page=cases" data-page-link="cases">Test pages</a><a href="?page=history" data-page-link="history">Scan history</a></nav>
+  <div class="page-title"><div><span class="eyebrow">EVALUATION WORKSPACE</span><h1 id="dashboardTitle" tabindex="-1">Research dashboard</h1><p data-overview>Register pages, record your judgement, and review scan results.</p></div><a class="quiet-link" href="?page=history" data-page-link="history" data-overview>View scan history ↗</a></div>
   <main>
+    <div id="overview">
+    <label class="metrics-filter" for="metricsSplit">Dataset split
+      <select id="metricsSplit">
+        <option value="development">Development</option>
+        <option value="validation">Validation</option>
+        <option value="test" selected>Test</option>
+      </select>
+    </label>
     <section class="cards" id="summary" aria-label="Reference agreement"></section>
     <p class="overview-note">Agreement compares scans with your reference answers. Formal RQ1 analysis uses validation and test groups.</p>
     <details class="metric-details"><summary>How these comparisons work</summary><p id="metricsNote" class="metrics-note"></p></details>
     <section class="panel"><div class="section-head"><h2>Scan performance</h2><span class="subtle">RETAINED HISTORY</span></div><div id="scanSummary"></div></section>
-    <details class="panel disclosure" id="protocol">
-      <summary><span class="section-number">01</span><span>Research protocol<small>Set up your evaluation</small></span></summary><div class="disclosure-body">
-      <p class="section-intro">Save your IDs before labelling. Seal the protocol before held-out access.</p><details class="help"><summary>Protocol guidance</summary><p>Drafts can be analysed; missing gates remain Inconclusive. Sealing records your declarations, not their validity.</p></details>
-      <form id="researchForm">
-        <fieldset id="researchFields">
+    </div>
+    <details class="panel disclosure" id="cases" hidden>
+      <summary><span>Test pages<small>Register pages & reference answers</small></span></summary><div class="disclosure-body">
+      <section aria-labelledby="evaluationSettings">
+        <h2 id="evaluationSettings">Evaluation settings</h2>
+        <form id="researchForm">
           <div class="research-grid">
             <label>Annotator ID<input id="researchAnnotator" placeholder="researcher-1" maxlength="80" pattern="[A-Za-z0-9_.\-]{1,80}"></label>
             <label>Annotation protocol version<input id="researchRubric" placeholder="single-rubric-v1" maxlength="80" pattern="[A-Za-z0-9_.\-]{1,80}"></label>
             <label>Validation tie-break<select id="researchTie"><option value="textOnly">Text-only</option><option value="metadataOnly">Metadata-only</option></select></label>
-            <label>Minimum lower-overlap groups<input id="researchMinGroups" type="number" min="1" step="1"></label>
-            <label>Minimum lower-overlap groups per class<input id="researchMinClass" type="number" min="1" step="1"></label>
-            <label>Unresolved cross-split pairs<input id="researchPairs" type="number" min="0" step="1"></label>
           </div>
-          <div class="research-checks">
-            <label><input id="researchPrecision" type="checkbox"> Precision / information-size justification documented</label>
-            <label><input id="researchConformance" type="checkbox"> Implementation conformance checks completed</label>
-            <label><input id="researchLeakage" type="checkbox"> Browser-corpus leakage audit completed</label>
-            <label><input id="researchTaxonomy" type="checkbox"> Overlap taxonomy fixed before evaluation</label>
-          </div>
-          <label>Evidence references / protocol notes<textarea id="researchEvidence" maxlength="4000" rows="3" placeholder="Identify the actual rubric, audit, precision justification and conformance records. Do not paste page content or personal data."></textarea></label>
-        </fieldset>
-        <div class="research-actions"><button type="submit" id="saveResearch">Save draft</button><button type="button" id="sealResearch">Seal protocol before held-out access</button><button type="button" id="reviseResearch">Revise as unsealed draft</button></div>
-      </form>
-      <p id="researchStatus" role="status"></p><p id="researchReadiness"></p>
-      <details class="help"><summary>Analyse an export</summary><p>Export JSON includes this analysis contract, joined reference metadata and all sensitivity predictions. Run: <code>python analysis/evaluate.py path/to/careerguard-evaluation.json --output path/to/report.json</code>. CSV is a summary, not the full RQ1 input.</p></details>
-    </div></details>
-    <details class="panel disclosure" id="cases">
-      <summary><span class="section-number">02</span><span>Test pages<small>Register pages & reference answers</small></span></summary><div class="disclosure-body">
+          <div class="research-actions"><button type="submit" id="saveResearch">Save settings</button></div>
+        </form>
+        <p id="researchStatus" role="status"></p>
+      </section>
       <p class="section-intro">Register first. Record your answer before viewing system scores.</p><p class="form-help">Your answer is a research reference, not confirmed fraud.</p>
       <form id="caseForm">
         <label>Case ID<input id="testId" placeholder="CG-001" required pattern="[A-Za-z0-9_\-]{1,80}"></label>
@@ -58,9 +53,13 @@
       </form>
       <p id="caseStatus" role="status"></p><details class="help"><summary>Reference timing & deletion</summary><p>Unchanged old answers keep their original metadata; missing annotator/rubric IDs are not filled retrospectively. Recording a new answer after a prediction is flagged as late. Deleting a case also deletes its reference answer and local scan records. Export anything you need to keep first. Clear scan history keeps registered cases, reference answers and protocol history.</p></details><div id="testCases"></div>
     </div></details>
-    <section class="panel" id="history">
+    <section class="panel" id="history" hidden>
       <div class="section-head"><div><h2>Scan history</h2><p>Multi ✓ is the primary method, not a correctness mark.</p></div><div><button id="exportJson">Export JSON</button><button id="exportCsv">Export CSV</button><button id="clear" class="danger">Clear history</button></div></div>
       <p id="historyStatus" role="status"></p>
+      <details class="help" id="researchDiagnostics" hidden>
+        <summary id="researchDiagnosticSummary"></summary>
+        <p id="researchReadiness"></p>
+      </details>
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Case ID</th><th>Page</th><th>Text</th><th>Metadata</th><th>Multi</th><th>Signals</th><th>Truth</th><th>Latency</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div>
     </section>
   </main>

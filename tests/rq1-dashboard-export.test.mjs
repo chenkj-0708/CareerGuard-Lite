@@ -6,6 +6,7 @@ import {createRequire} from "node:module";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {CONFIG_ID} from "../lib/risk-rules.js";
+import {defaultResearchContract, sealResearchContract} from "../lib/research-protocol.js";
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.CG_PLAYWRIGHT||"playwright");
 const browser=await chromium.launch({headless:true,channel:"msedge"});
@@ -16,22 +17,19 @@ try {
     if(!["dashboard.html","dashboard.css","dashboard.js","lib/scan-statistics.js","lib/test-cases.js","lib/dashboard-metrics.js","lib/backend-client.js","lib/risk-rules.js","lib/research-protocol.js"].includes(name))return route.abort();
     return route.fulfill({body:fs.readFileSync(new URL(`../${name}`,import.meta.url)),contentType:name.endsWith(".js")?"text/javascript":name.endsWith(".css")?"text/css":"text/html"});
   });
-  await page.addInitScript(()=>{
-    globalThis.stored={scanLogs:[],extractionFailures:[],testCases:[]};
-    globalThis.chrome={storage:{local:{async get(){return structuredClone(stored)},async set(value){Object.assign(stored,structuredClone(value))}}},downloads:{download(options){fetch(options.url).then(r=>r.text()).then(text=>{globalThis.downloaded=text;});}}};
-  });
-  await page.goto("https://extension.test/dashboard.html");
-  await page.waitForFunction(()=>document.getElementById("researchStatus").textContent.includes("Unsealed"));
-  await page.locator("#protocol > summary").click();
-  await page.locator("#cases > summary").click();
-  await page.fill("#researchAnnotator","researcher-1");await page.fill("#researchRubric","single-rubric-v1");
-  await page.fill("#researchMinGroups","5");await page.fill("#researchMinClass","5");await page.fill("#researchPairs","0");
-  for(const id of ["researchPrecision","researchConformance","researchLeakage","researchTaxonomy"])await page.check(`#${id}`);
-  await page.fill("#researchEvidence","Synthetic functional-test protocol only. Not an actual research audit or study.");
-  await page.click("#sealResearch");
-  await page.waitForFunction(()=>document.getElementById("researchStatus").textContent.startsWith("Sealed at"));
-  assert.equal(await page.locator("#researchAnnotator").isDisabled(),true);
-  if(process.env.CG_RESEARCH_SCREENSHOT)await page.locator("#protocol").screenshot({path:process.env.CG_RESEARCH_SCREENSHOT});
+  const contract = await sealResearchContract({
+    ...defaultResearchContract(), annotatorId: "researcher-1", annotationProtocolVersion: "single-rubric-v1",
+    lowerOverlapMinGroups: 5, lowerOverlapClassMinGroups: 5, unresolvedCrossSplitPairs: 0,
+    precisionJustified: true, conformancePassed: true, leakageAuditPassed: true, overlapTaxonomySealed: true,
+    evidenceNotes: "Synthetic test fixture."
+  }, null);
+  await page.addInitScript(analysisContract => {
+    globalThis.stored={scanLogs:[],extractionFailures:[],testCases:[],analysisContract};
+    globalThis.chrome={storage:{local:{async get(key){return structuredClone(typeof key === "string" ? {[key]: stored[key]} : stored)},async set(value){Object.assign(stored,structuredClone(value))}}},downloads:{download(options){fetch(options.url).then(r=>r.text()).then(text=>{globalThis.downloaded=text;});}}};
+  }, contract);
+  await page.goto("https://extension.test/dashboard.html?page=cases");
+  await page.waitForFunction(()=>document.getElementById("researchAnnotator").value==="researcher-1");
+  if(process.env.CG_RESEARCH_SCREENSHOT)await page.locator("#researchForm").screenshot({path:process.env.CG_RESEARCH_SCREENSHOT});
   for(const split of ["validation","test"])for(let i=0;i<15;i++){
     const id=`${split}-${i}`;
     await page.fill("#testId",id);await page.fill("#testUrl",`https://example.com/${id}`);
@@ -51,6 +49,7 @@ try {
           sensitivities:Object.fromEntries(["reducedMetadata","rawScaling","lowerBoundaries","upperBoundaries"].map(k=>[k,result(fused)]))}};
     });
   }, CONFIG_ID);
+  await page.click('nav [data-page-link="history"]');
   await page.click("#exportJson");await page.waitForFunction(()=>globalThis.downloaded);
   const exported=await page.evaluate(()=>JSON.parse(downloaded));
   assert.equal(exported.analysisContract.sealedBeforeHeldOut,true);
@@ -62,18 +61,18 @@ try {
   if(process.env.CG_DASHBOARD_PREVIEW_DIR) {
     const dir=process.env.CG_DASHBOARD_PREVIEW_DIR;fs.mkdirSync(dir,{recursive:true});
     await page.setViewportSize({width:1440,height:1000});
-    await page.evaluate(()=>{document.documentElement.style.scrollBehavior="auto";document.getElementById("protocol").open=false;window.scrollTo(0,0);});
+    await page.click('nav [data-page-link="overview"]');
     await page.screenshot({path:path.join(dir,"dashboard-desktop.png")});
-    await page.locator("#cases").scrollIntoViewIfNeeded();
+    await page.click('nav [data-page-link="cases"]');
     await page.screenshot({path:path.join(dir,"dashboard-cases.png")});
     await page.setViewportSize({width:390,height:844});
     await page.evaluate(()=>window.scrollTo(0,0));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Mobile page must not overflow horizontally");
     await page.screenshot({path:path.join(dir,"dashboard-mobile.png")});
     await page.setViewportSize({width:1440,height:1000});
-    await page.evaluate(()=>{document.getElementById("protocol").open=true;});
   }
   for (const key of ["cases","history"]) {
+    await page.click(`nav [data-page-link="${key}"]`);
     const table=key==="cases"?page.locator("#testCases table"):page.locator("#records").locator("..");
     const body=table.locator("tbody"), caseColumn=key==="cases"?0:1;
     const firstId=()=>body.locator("tr").first().locator("td").nth(caseColumn).textContent();
@@ -122,10 +121,11 @@ try {
   assert.equal(report.rq1.test_support.groups,15);assert.equal(report.rq1.validation_support.groups,15);
   assert.deepEqual(report.rq1.missing_gates,[]);
   assert.ok(report.rq1.primary.delta_maoe>0);
-  await page.click("#reviseResearch");await page.waitForFunction(()=>stored.analysisContract.sealedBeforeHeldOut===false);
-  await page.click("#sealResearch");
-  await page.waitForFunction(()=>document.getElementById("researchStatus").textContent.includes("retrospectively"));
-  assert.equal(await page.evaluate(()=>stored.analysisContract.sealedBeforeHeldOut),false);
+  await page.click('nav [data-page-link="cases"]');
+  await page.selectOption("#researchTie", "metadataOnly");
+  await page.click("#saveResearch");
+  await page.waitForFunction(()=>stored.analysisContract.sealedBeforeHeldOut===false);
+  assert.equal(await page.evaluate(()=>stored.analysisContract.lowerOverlapMinGroups), 5);
   const unsealed={...exported,analysisContract:{...exported.analysisContract,sealedBeforeHeldOut:false}};
   assert.equal(run(unsealed).rq1.status,"Inconclusive");
   console.log("dashboard controls -> reference registration -> JSON export -> Python RQ1 analysis passed; no manual JSON enrichment and no retroactive sealing");
